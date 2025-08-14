@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice Chatbot with Gemini AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen">
+    <div class="bg-white p-6 rounded-lg shadow-lg w-full max-w-2xl">
+        <h1 class="text-2xl font-bold mb-4 text-center">Voice Chatbot with Gemini AI</h1>
+        <div id="transcript" class="w-full h-64 border rounded p-4 mb-4 overflow-y-auto bg-gray-50"></div>
+        <div id="status" class="text-sm text-gray-600 mb-4">Status: Idle</div>
+        <div class="flex space-x-4 mb-4">
+            <button id="startBtn" class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600">Start Listening</button>
+            <button id="stopBtn" class="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600">Stop Listening</button>
+        </div>
+        <div>
+            <label for="apiKey" class="block text-sm font-medium text-gray-700">Enter Gemini API Key:</label>
+            <input type="password" id="apiKey" class="mt-1 w-full p-2 border rounded" placeholder="Your Gemini API Key">
+        </div>
+    </div>
+
+    <script>
+        const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent";
+        let GEMINI_API_KEY = "";
+        let listening = false;
+        const transcriptArea = document.getElementById("transcript");
+        const statusLabel = document.getElementById("status");
+        const startBtn = document.getElementById("startBtn");
+        const stopBtn = document.getElementById("stopBtn");
+        const apiKeyInput = document.getElementById("apiKey");
+
+        const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+        recognition.continuous = true;
+        recognition.interimResults = false;
+        recognition.lang = "en-US";
+
+        const synth = window.speechSynthesis;
+
+        function updateStatus(message) {
+            statusLabel.textContent = `Status: ${message}`;
+        }
+
+        function updateTranscript(text) {
+            transcriptArea.innerHTML += `<p>${text}</p>`;
+            transcriptArea.scrollTop = transcriptArea.scrollHeight;
+        }
+
+        function setApiKey() {
+            const key = apiKeyInput.value.trim();
+            if (key && key.length > 10) {
+                GEMINI_API_KEY = key;
+                updateTranscript("API key updated successfully.");
+            } else if (!key) {
+                updateTranscript("API key cannot be empty.");
+            } else {
+                updateTranscript("Invalid API key.");
+            }
+        }
+
+        async function speakText(text) {
+            try {
+                updateStatus("Speaking...");
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.rate = 1.0;
+                synth.speak(utterance);
+                utterance.onend = () => updateStatus("Done speaking.");
+            } catch (e) {
+                updateTranscript(`Text-to-Speech error: ${e}`);
+                updateStatus("TTS Error");
+            }
+        }
+
+        async function generateResponse(userInput) {
+            if (!GEMINI_API_KEY || GEMINI_API_KEY === "YOUR_GEMINI_API_KEY_HERE") {
+                const errorMsg = "Error - Gemini API key is missing.";
+                updateTranscript(errorMsg);
+                await speakText(errorMsg);
+                return;
+            }
+
+            try {
+                updateStatus("Sending request to Gemini...");
+                const response = await fetch(`${GEMINI_API_URL}?key=${GEMINI_API_KEY}`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        contents: [{
+                            parts: [{ text: `Current time is ${new Date().toLocaleString()}. Location: Jigani, Karnataka, India. ${userInput}` }]
+                        }]
+                    })
+                });
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                const result = await response.json();
+                const textResponse = result.candidates?.[0]?.content?.parts?.[0]?.text || "No response received.";
+                updateTranscript(`Chatbot: ${textResponse}`);
+                await speakText(textResponse);
+            } catch (e) {
+                const errorMsg = `API Error: ${e}`;
+                updateTranscript(errorMsg);
+                await speakSpeech(errorMsg);
+            }
+        }
+
+        recognition.onresult = (event) => {
+            const text = event.results[event.results.length - 1][0].transcript;
+            updateTranscript(`You said: ${text}`);
+            generateResponse(text);
+        };
+
+        recognition.onerror = (event) => {
+            updateTranscript(`Speech Recognition Error: ${event.error}`);
+            updateStatus("Recognition Error");
+            if (event.error === "no-speech") {
+                updateStatus("No speech detected. Still listening...");
+            }
+        };
+
+        recognition.onend = () => {
+            if (listening) {
+                recognition.start();
+            } else {
+                updateStatus("Stopped.");
+                updateTranscript("Listening stopped.");
+            }
+        };
+
+        startBtn.addEventListener("click", () => {
+            if (listening) return;
+            if (!GEMINI_API_KEY || GEMINI_API_KEY === "YOUR_GEMINI_API_KEY_HERE") {
+                updateTranscript("Please enter your API Key.");
+                return;
+            }
+            listening = true;
+            updateStatus("Starting recognition...");
+            recognition.start();
+        });
+
+        stopBtn.addEventListener("click", () => {
+            listening = false;
+            recognition.stop();
+        });
+
+        apiKeyInput.addEventListener("change", setApiKey);
+        apiKeyInput.addEventListener("keypress", (e) => {
+            if (e.key === "Enter") setApiKey();
+        });
+
+        updateTranscript("Welcome!<br>1. Enter your Gemini API Key.<br>2. Click 'Start Listening'.");
+    </script>
+</body>
+</html>
